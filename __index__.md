@@ -4,11 +4,11 @@ type: meta
 
 the-switcher에서 AI가 지킬 것과 목록. 사람이 읽는 설명: `README.md`.
 
-- 고친 뒤 확인: `npm run check` (타입, lint, Node.js 테스트). 릴리스 빌드: `npm run build`.
-- `src/search`(검색)는 Obsidian을 모름: Obsidian API를 넣지 않음.
-- 정규식은 먼저 worker(`src/regex-worker.ts`)에서 시험 (`src/regex-guard.ts`). 플러그인은 코드 파일 하나라 worker는 `esbuild.config.mjs`가 따로 빌드해 `main.js`에 글로 넣음.
+- 고친 뒤 확인: `npm run check`. 릴리스 빌드: `npm run build`.
+- `src/search`에 Obsidian API를 넣지 않음.
+- 정규식은 먼저 worker(`src/regex-worker.ts`)에서 시험 (`src/regex-guard.ts`). worker는 `esbuild.config.mjs`가 따로 빌드해 `main.js`에 글로 넣음.
 - 동작을 바꾸면 README의 그 설명을 맞춤.
-- 릴리스: `manifest.json`의 버전을 이름으로 한 태그를 push → GitHub Actions가 빌드·attest, 태그 메시지가 릴리스 노트.
+- 릴리스: `manifest.json`의 버전을 이름으로 한 태그를 push → GitHub Actions, 태그 메시지가 릴리스 노트.
 
 목록:
 
