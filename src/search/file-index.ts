@@ -25,8 +25,10 @@ export interface FileInfo {
 /** A file with the folded texts that terms are compared with. */
 export interface Entry {
   file: FileInfo;
-  /** Name that terms look at. Only Markdown files go without the extension. */
+  /** Name with the extension, which terms look at */
   name: string;
+  /** Where the extension starts in `name`, at its "." */
+  dot: number;
   /** Folded aliases, in the order of `file.aliases` */
   aliases: string[];
   /**
@@ -48,6 +50,8 @@ export interface Hit {
   entry: Entry;
   /** How many terms the name or an alias starts with */
   prefixCount: number;
+  /** How many terms are found in nothing but the extension */
+  extensionCount: number;
   /** Text that places the hit in the alphabetical order: the name or an alias */
   sortText: string;
 }
@@ -92,9 +96,13 @@ function toSortText(label: string): string {
 }
 
 function searchableName(file: FileInfo): string {
-  return file.extension === "md"
-    ? file.basename
-    : `${file.basename}.${file.extension}`;
+  return `${file.basename}.${file.extension}`;
+}
+
+/** True if the name has the text, and not only in its extension. */
+function inBasename(entry: Entry, text: string): boolean {
+  const at = entry.name.indexOf(text);
+  return at !== -1 && at < entry.dot;
 }
 
 /**
@@ -120,6 +128,16 @@ function matches(entry: Entry, term: Term): boolean {
     }
   }
   return false;
+}
+
+/** True if the extension is all that the term finds. A letter of ".md" says little about a note. */
+function isExtensionOnly(entry: Entry, term: Term): boolean {
+  return (
+    term.name !== "" &&
+    !inBasename(entry, term.name) &&
+    !entry.folder.includes(term.text) &&
+    !entry.aliases.some((alias) => alias.includes(term.name))
+  );
 }
 
 /** True if the name or an alias starts with the name of the term, emoji aside. */
@@ -173,7 +191,7 @@ function narrows(before: Term[], terms: Term[]): boolean {
  * that starts with the term wins, then the shortest one.
  */
 function sortTextFor(entry: Entry, term: Term): string {
-  if (term.name === "" || entry.name.includes(term.name)) {
+  if (term.name === "" || inBasename(entry, term.name)) {
     return entry.sortText;
   }
 
@@ -200,14 +218,16 @@ function sortTextFor(entry: Entry, term: Term): string {
 /**
  * Order of the results:
  * 1. the more terms the name or an alias starts with, the higher
- * 2. alphabetical
- * 3. Markdown files first
- * 4. recently opened files first
- * 5. recently modified files first
+ * 2. the fewer terms are found in nothing but the extension, the higher
+ * 3. alphabetical
+ * 4. Markdown files first
+ * 5. recently opened files first
+ * 6. recently modified files first
  */
 function compare(a: Hit, b: Hit): number {
   return (
     b.prefixCount - a.prefixCount ||
+    a.extensionCount - b.extensionCount ||
     collator.compare(a.sortText, b.sortText) ||
     Number(b.entry.isMarkdown) - Number(a.entry.isMarkdown) ||
     a.entry.recency - b.entry.recency ||
@@ -284,6 +304,7 @@ export class FileIndex {
         entry: {
           file,
           name,
+          dot: name.lastIndexOf("."),
           aliases,
           plainName: stripEmoji(name),
           plainAliases: aliases.length === 0 ? NO_ALIASES : aliases.map(stripEmoji),
@@ -293,6 +314,7 @@ export class FileIndex {
           recency: NOT_RECENT,
         },
         prefixCount: 0,
+        extensionCount: 0,
         sortText,
         place: -1,
         round: 0,
@@ -411,15 +433,21 @@ export class FileIndex {
       const hit = remaining[i];
       const { entry } = hit;
       let prefixCount = 0;
+      let extensionCount = 0;
       for (const term of distinct) {
         if (isPrefixOf(entry, term)) {
           prefixCount++;
+        } else if (isExtensionOnly(entry, term)) {
+          extensionCount++;
         }
       }
       const sortText = sortTextFor(entry, first);
       // Most files are listed under their name, and start with no term. Their hit is the one of a
       // search without terms, which is there already.
-      hits[i] = prefixCount === 0 && sortText === entry.sortText ? hit : { entry, prefixCount, sortText };
+      hits[i] =
+        prefixCount === 0 && extensionCount === 0 && sortText === entry.sortText
+          ? hit
+          : { entry, prefixCount, extensionCount, sortText };
     }
     return hits.sort(compare);
   }

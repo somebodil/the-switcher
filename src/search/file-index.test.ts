@@ -43,7 +43,14 @@ suite("FileIndex.search: which files match", () => {
     ["zeta", ["Notes/with-alias.md"]],
     ["deep", ["Projects/Deep/Alpha plan.md"]],
     ["png", ["img/alpha.png"]],
-    ["md", []],
+    // the extension is part of the name, that of a note too
+    ["alpha-old.md", ["Archive/alpha-old.md"]],
+    ["notes/song.md", ["Notes/Albums/song.md"]],
+    ["soup .md", ["Notes/alphabet soup.md"]],
+    ["zeta md", ["Notes/with-alias.md"]],
+    ["alpha.pn", ["img/alpha.png"]],
+    ["alpha -md", ["img/alpha.png"]],
+    ["alpha.txt", []],
     // case and spaces do not matter
     ["ALPHABETA", ["Notes/Alpha Beta.md"]],
     ['"alpha beta"', ["Notes/Alpha Beta.md"]],
@@ -150,6 +157,19 @@ suite("FileIndex.search: order", () => {
       "n/zzz.md",
       "n/alpha beta.md",
     ]);
+  });
+});
+
+suite("FileIndex.search: a word that only the extension has", () => {
+  it("puts the files that have the word elsewhere first", () => {
+    const files = [
+      file("n/a.md"),
+      file("n/b.md", { aliases: ["the cmd"] }),
+      file("n/cmd tools.md"),
+      file("n/mdadm.md"),
+      file("cmd/z.md"),
+    ];
+    assert.deepEqual(find("md", files), ["n/mdadm.md", "n/cmd tools.md", "n/b.md", "cmd/z.md", "n/a.md"]);
   });
 });
 

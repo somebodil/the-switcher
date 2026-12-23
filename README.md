@@ -59,8 +59,9 @@ Words are separated by spaces, and a file has to match all of them. Upper and lo
 | `-alpha`       | Everything except what `alpha` matches                             |
 | `Notes/`       | Files in a folder whose path has `Notes`                           |
 | `Notes/alpha`  | Of those, the files with `alpha` in the name or in an alias        |
+| `alpha.md`     | Files with `alpha.md` in the name, the extension included          |
 
-- Files other than Markdown notes show their extension and are found by it. `png` lists the PNG images.
+- Every file is found by its extension too: `alpha.md` finds the note `Alpha`, and `png` lists the PNG images. Only files other than Markdown notes show it.
 - A result shows the full path of the file, with the name of the file standing out. A path that is too long for the row is cut in its middle, and the name always stays: `Projects/2026…/Notes/Alpha`. What the query matches in the folders is marked too, in a softer colour than a match in the name.
 - When a word matches an alias, that alias is shown under the name.
 - A word is also looked up as a whole in the folder path. `Notes/alpha` therefore lists everything in a folder `Notes/Alpha` as well.
@@ -68,10 +69,11 @@ Words are separated by spaces, and a file has to match all of them. Upper and lo
 ### Order of the results
 
 1. Names and aliases that start with more of the words come first.
-2. Then alphabetically. A file is listed under an alias when the first word matches that alias and not the name.
-3. Then Markdown notes before other files.
-4. Then recently opened files.
-5. Then recently modified files.
+2. Then files where a word is found in nothing but the extension go after the others.
+3. Then alphabetically. A file is listed under an alias when the first word matches that alias and not the name.
+4. Then Markdown notes before other files.
+5. Then recently opened files.
+6. Then recently modified files.
 
 Emoji are skipped in steps 1 and 2, so `📝 Memo` starts with `memo` and is listed under M.
 
