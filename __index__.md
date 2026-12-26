@@ -10,6 +10,7 @@ type: meta
 ## 목록
 
 - `src/`: 플러그인 코드 (`search/`: 검색, `ui/`: 대화상자, 노트 읽기·바꾸기, 정규식 시험, `main.ts`).
+- `e2e/`: Obsidian 데스크톱 앱 안의 시험.
 - `README.md`, `LICENSE`.
 - `manifest.json`, `versions.json`: Obsidian 플러그인의 정보와 버전별 최소 Obsidian 버전.
 - `styles.css`: 플러그인의 모양.

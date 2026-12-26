@@ -98,8 +98,13 @@ export class NoteTexts {
     );
     await inBatches(changed, async (note) => {
       const { mtime } = note.stat;
-      this.index.set(note.path, await vault.cachedRead(note));
-      this.readAt.set(note.path, mtime);
+      try {
+        this.index.set(note.path, await vault.cachedRead(note));
+        this.readAt.set(note.path, mtime);
+      } catch (error: unknown) {
+        // One note that cannot be read does not keep the others from being found
+        console.error(`the-switcher: failed to read ${note.path}`, error);
+      }
     });
 
     // An editor saves a moment after the last key. Until then the note has

@@ -2,7 +2,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import obsidianmd from "eslint-plugin-obsidianmd";
 
 export default defineConfig([
-  globalIgnores(["node_modules", "main.js", "esbuild.config.mjs"]),
+  globalIgnores(["node_modules", "main.js", "esbuild.config.mjs", "e2e"]),
   ...obsidianmd.configs.recommended,
   {
     languageOptions: {

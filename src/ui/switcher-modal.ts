@@ -14,7 +14,7 @@ import {
   type WorkspaceLeaf,
 } from "obsidian";
 import { parseExcludeRules } from "../search/exclude.ts";
-import type { KeptIndex } from "../search/file-index.ts";
+import type { FileInfo, KeptIndex } from "../search/file-index.ts";
 import type { Range, Segment } from "../search/highlight.ts";
 import { makeDraggable } from "./drag.ts";
 import { dragHeight, dragWidth, type Layout, readLayout } from "./layout.ts";
@@ -422,6 +422,21 @@ export abstract class SwitcherModal<T> extends SuggestModal<T> {
       }
     }
   }
+}
+
+/** The aliases of a file that has none */
+const NO_ALIASES: string[] = [];
+
+/** What the index of a dialog needs to know about a file. */
+export function toFileInfo(file: TFile, aliases = NO_ALIASES): FileInfo {
+  return {
+    path: file.path,
+    basename: file.basename,
+    extension: file.extension,
+    folder: file.parent?.path ?? "/",
+    mtime: file.stat.mtime,
+    aliases,
+  };
 }
 
 /** A click or Enter opens in the current tab, and with the modifier key in a new tab. */

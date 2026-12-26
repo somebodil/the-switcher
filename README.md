@@ -91,7 +91,7 @@ Opening a result opens the note at that line, with the text selected.
 
 The results are ordered by note, alphabetically by the name of the note, and within a note from the top line down.
 
-The notes are read when the dialog opens: all of them the first time, and after that only the ones that changed. In a large vault the first time takes a moment, and the dialog says `Reading the notes...` until it is done. A note that is open in an editor is searched as the editor has it, with what you typed and is not saved yet.
+The notes are read when the dialog opens: all of them the first time, and after that only the ones that changed. In a large vault the first time takes a moment, and the dialog says `Reading the notes...` until it is done. A note that cannot be read is passed over, and the console tells why. A note that is open in an editor is searched as the editor has it, with what you typed and is not saved yet.
 
 A search does not hold up your typing. In a large vault it looks at the notes a few at a time, and lists the first lines while it is still looking at the rest. The number of matching lines comes last: it reads `50 / ...` until every note was looked at. A keystroke that changes the text starts the search over.
 
@@ -258,6 +258,7 @@ npm run build   # type check, then the main.js of a release
 - `src/note-texts.ts` reads the notes for Find in files, and changes them when text is replaced.
 - `src/regex-guard.ts` has `src/regex-worker.ts` try a regular expression on the notes in a worker, before a search looks at them. A plugin has one file of code, so `esbuild.config.mjs` builds the worker by itself and puts its code into `main.js` as a text.
 - `src/main.ts` adds the commands and saves the exclude inputs.
+- `e2e/desktop.mjs` runs a build inside the desktop app of Obsidian, on a vault that it makes, and checks what the dialogs do through the debugging port of the app: `node e2e/desktop.mjs <work folder> <folder with the three files> <Obsidian program>`.
 
 To try a build, copy `main.js`, `manifest.json`, and `styles.css` to `.obsidian/plugins/the-switcher/` in a vault.
 

@@ -24,6 +24,7 @@ import {
   MOD_KEY,
   SwitcherModal,
   type Target,
+  toFileInfo,
 } from "./switcher-modal.ts";
 
 /** How many lines the preview shows before and after the line of a result */
@@ -38,9 +39,6 @@ const QUESTION_TEXT_LENGTH = 80;
 const NAMES_IN_NOTICE = 3;
 /** How long the notice that tells of a replacement, and can undo it, stays */
 const UNDO_NOTICE_MS = 10_000;
-
-/** The notes are put in order by their names only, so none of them is given aliases */
-const NO_ALIASES: string[] = [];
 
 /** How the query is taken. The plugin keeps the switches as they were left until Obsidian is closed. */
 export type SearchSwitches = Pick<TextQuery, "regex" | "matchCase">;
@@ -109,15 +107,9 @@ export class TextModal extends SwitcherModal<LineMatch> {
     );
 
     const { vault, workspace } = this.app;
+    // The notes are put in order by their names only, so none of them is given aliases
     this.notes = new FileIndex(
-      vault.getMarkdownFiles().map((note) => ({
-        path: note.path,
-        basename: note.basename,
-        extension: note.extension,
-        folder: note.parent?.path ?? "/",
-        mtime: note.stat.mtime,
-        aliases: NO_ALIASES,
-      })),
+      vault.getMarkdownFiles().map((note) => toFileInfo(note)),
       workspace.getLastOpenFiles(),
       options.kept,
     );

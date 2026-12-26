@@ -7,6 +7,7 @@ import {
   MAX_RESULTS,
   SwitcherModal,
   type Target,
+  toFileInfo,
 } from "./switcher-modal.ts";
 
 /**
@@ -20,9 +21,6 @@ function widthInLetters(text: string): number {
   }
   return width;
 }
-
-/** The aliases of a file that has none */
-const NO_ALIASES: string[] = [];
 
 /** A dialog that finds a file by its name and opens it. */
 export class FileModal extends SwitcherModal<Hit> {
@@ -111,14 +109,8 @@ export class FileModal extends SwitcherModal<Hit> {
       }
       // Only a note has properties, and with them aliases. Most notes have none.
       const frontmatter = file.extension === "md" ? metadataCache.getFileCache(file)?.frontmatter : undefined;
-      files.push({
-        path: file.path,
-        basename: file.basename,
-        extension: file.extension,
-        folder: file.parent?.path ?? "/",
-        mtime: file.stat.mtime,
-        aliases: (frontmatter === undefined ? null : parseFrontMatterAliases(frontmatter)) ?? NO_ALIASES,
-      });
+      const aliases = frontmatter === undefined ? null : parseFrontMatterAliases(frontmatter);
+      files.push(toFileInfo(file, aliases ?? undefined));
     }
     return new FileIndex(files, workspace.getLastOpenFiles(), kept);
   }
