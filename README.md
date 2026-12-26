@@ -216,6 +216,7 @@ The input under the query is the exclude input. It takes JavaScript regular expr
 - **It stays.** What you type is saved and is there the next time, also after Obsidian restarts. Empty the input to see everything again.
 - **Each dialog has its own.** Hiding a path in one dialog does not hide it in the other. Replace in files is Find in files, and has its exclude input.
 - **A pattern in the making does no harm.** While a pattern is not a valid regular expression, the input turns red and that pattern is left out. The other patterns still apply. `*.png` is such a pattern: a regular expression cannot start with `*`, so write `\.png$`.
+- **A pattern that takes too long does no harm either.** The patterns are first tried in the background. One that takes more than a second on the paths, as `^(\w+\s?)+$` can on a long name, is left out like one that is not valid: the input turns red, and its tooltip tells why. Until it is known which paths are hidden, nothing is replaced. [What makes a pattern slow](#a-pattern-that-takes-too-long) is the same as in a search.
 - **A comma can be part of a pattern.** It is not a separator when it is escaped (`\,`), inside square brackets (`[a,b]`), or inside a quantifier (`{1,3}`).
 
 The two exclude inputs are kept as `fileExclude` and `textExclude` in the `data.json` of the plugin. When that file is changed from outside Obsidian, by a sync or by hand, the dialogs use the new values the next time they open.
@@ -256,7 +257,7 @@ npm run build   # type check, then the main.js of a release
 - `src/search` holds the searches. They know nothing about Obsidian, so their tests run with plain Node.js.
 - `src/ui` holds the dialogs.
 - `src/note-texts.ts` reads the notes for Find in files, and changes them when text is replaced.
-- `src/regex-guard.ts` has `src/regex-worker.ts` try a regular expression on the notes in a worker, before a search looks at them. A plugin has one file of code, so `esbuild.config.mjs` builds the worker by itself and puts its code into `main.js` as a text.
+- `src/regex-guard.ts` has `src/regex-worker.ts` try a regular expression on the notes in a worker, before a search looks at them. `src/exclude-guard.ts` does the same for the exclude input and the paths. A plugin has one file of code, so `esbuild.config.mjs` builds the worker by itself and puts its code into `main.js` as a text.
 - `src/main.ts` adds the commands and saves the exclude inputs.
 - `e2e/desktop.mjs` runs a build inside the desktop app of Obsidian, on a vault that it makes, and checks what the dialogs do through the debugging port of the app: `node e2e/desktop.mjs <work folder> <folder with the three files> <Obsidian program>`.
 

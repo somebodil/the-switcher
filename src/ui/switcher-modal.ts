@@ -13,6 +13,7 @@ import {
   type TFile,
   type WorkspaceLeaf,
 } from "obsidian";
+import type { ExcludeGuard } from "../exclude-guard.ts";
 import { parseExcludeRules } from "../search/exclude.ts";
 import type { FileInfo, KeptIndex } from "../search/file-index.ts";
 import type { Range, Segment } from "../search/highlight.ts";
@@ -34,6 +35,8 @@ export interface SwitcherOptions {
   placeholder: string;
   /** Comma-separated regular expressions of paths to hide */
   excludeInput: string;
+  /** Finds out which paths the exclude input hides */
+  excludeGuard: ExcludeGuard;
   /** Keeps the exclude input for the next time */
   saveExcludeInput: (value: string) => Promise<void>;
   /** Name under which the size of the dialog is kept on this device */
@@ -48,7 +51,7 @@ export interface SwitcherOptions {
 /** What a dialog is told by the plugin. The rest is up to the dialog. */
 export type DialogOptions = Pick<
   SwitcherOptions,
-  "excludeInput" | "saveExcludeInput" | "kept"
+  "excludeInput" | "excludeGuard" | "saveExcludeInput" | "kept"
 >;
 
 export const MAX_RESULTS = 50;
@@ -93,8 +96,11 @@ export abstract class SwitcherModal<T> extends SuggestModal<T> {
   private readonly saveSoon: Debouncer<[], void>;
   private savedExcludeInput: string;
 
-  /** The valid patterns of the exclude input */
-  protected excludePatterns: RegExp[];
+  private readonly excludeGuard: ExcludeGuard;
+  /** The paths that the exclude input can hide */
+  private excludablePaths: string[] = [];
+  /** True until it is known what the exclude input hides. Nothing is listed until then. */
+  protected isExcluding = false;
   /** The size that the dialog was given with the mouse */
   protected layout: Layout;
   private readonly layoutKey: string;
@@ -103,14 +109,12 @@ export abstract class SwitcherModal<T> extends SuggestModal<T> {
     super(app);
     this.savedExcludeInput = options.excludeInput;
     this.saveExcludeInput = options.saveExcludeInput;
+    this.excludeGuard = options.excludeGuard;
     this.saveSoon = debounce(() => this.persistExcludeInput(), SAVE_DELAY_MS, true);
 
     this.modalEl.addClass("the-switcher");
     this.limit = MAX_RESULTS;
     this.setPlaceholder(options.placeholder);
-
-    const rules = parseExcludeRules(options.excludeInput);
-    this.excludePatterns = rules.patterns;
 
     this.statusEl = createDiv({ cls: "the-switcher-status" });
     setIcon(this.statusEl.createSpan({ cls: "the-switcher-icon" }), "ban");
@@ -127,8 +131,10 @@ export abstract class SwitcherModal<T> extends SuggestModal<T> {
         autocapitalize: "off",
       },
     });
-    this.excludeEl.toggleClass("is-invalid", rules.hasInvalid);
-    this.excludeEl.addEventListener("input", () => this.onExcludeInput());
+    this.excludeEl.addEventListener("input", () => {
+      this.saveSoon();
+      this.applyExclude();
+    });
     this.countEl = this.statusEl.createSpan({ cls: "the-switcher-count" });
     this.resultContainerEl.before(this.statusEl);
 
@@ -143,8 +149,11 @@ export abstract class SwitcherModal<T> extends SuggestModal<T> {
     }
   }
 
-  /** Called when the valid patterns of the exclude input change. */
-  protected abstract onExcludeChange(): void;
+  /**
+   * Called when what the exclude input hides changes, with the paths, or with
+   * null while that is not known yet.
+   */
+  protected abstract onExcludeChange(hidden: ReadonlySet<string> | null): void;
 
   /** Opens a result in the place that was asked for. */
   protected abstract openResult(result: T, target: Target): Promise<void>;
@@ -163,6 +172,7 @@ export abstract class SwitcherModal<T> extends SuggestModal<T> {
 
   override onClose(): void {
     super.onClose();
+    this.excludeGuard.stop();
     this.saveSoon.cancel();
     this.persistExcludeInput();
   }
@@ -327,16 +337,36 @@ export abstract class SwitcherModal<T> extends SuggestModal<T> {
     return found;
   }
 
-  private onExcludeInput(): void {
-    const rules = parseExcludeRules(this.excludeEl.value);
-    this.excludeEl.toggleClass("is-invalid", rules.hasInvalid);
-    this.saveSoon();
+  /** Starts to hide what the exclude input says. A dialog calls it once, when it has its files. */
+  protected startExcluding(files: readonly TFile[]): void {
+    this.excludablePaths = files.map((file) => file.path);
+    this.applyExclude();
+  }
+
+  private applyExclude(): void {
     // A pattern that is not valid is left out and the others still apply, the
     // same as when the dialog opens. Otherwise one such pattern would keep
     // every later change from showing until the dialog is opened again.
-    this.excludePatterns = rules.patterns;
-    this.onExcludeChange();
-    this.refresh();
+    const { patterns, hasInvalid } = parseExcludeRules(this.excludeEl.value);
+    this.markExclude(hasInvalid, false);
+    this.isExcluding = true;
+    this.excludeGuard.check(patterns, this.excludablePaths, ({ hidden, hasSlow }) => {
+      this.isExcluding = false;
+      this.markExclude(hasInvalid, hasSlow);
+      this.onExcludeChange(hidden);
+      if (this.containerEl.isConnected) {
+        this.refresh();
+      }
+    });
+    if (this.isExcluding) {
+      this.onExcludeChange(null);
+    }
+  }
+
+  /** Shows whether a pattern of the exclude input is left out, and why if that is not plain to see. */
+  private markExclude(hasInvalid: boolean, hasSlow: boolean): void {
+    this.excludeEl.toggleClass("is-invalid", hasInvalid || hasSlow);
+    this.excludeEl.title = hasSlow ? "A regular expression takes too long, and hides nothing." : "";
   }
 
   private persistExcludeInput(): void {

@@ -379,16 +379,10 @@ export class FileIndex {
     this.visible = this.all;
   }
 
-  /** Hides the files whose path matches one of the patterns. */
-  exclude(patterns: RegExp[]): void {
+  /** Hides the files with the given paths, and no others. */
+  exclude(paths: ReadonlySet<string>): void {
     this.last = null;
-    this.visible =
-      patterns.length === 0
-        ? this.all
-        : this.all.filter(
-            ({ entry }) =>
-              !patterns.some((pattern) => pattern.test(entry.file.path)),
-          );
+    this.visible = paths.size === 0 ? this.all : this.all.filter(({ entry }) => !paths.has(entry.file.path));
   }
 
   /** Returns the files that match every term, the best match first. */

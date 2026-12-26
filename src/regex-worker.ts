@@ -1,7 +1,8 @@
-// A worker that tries a regular expression on every line of the notes before
-// the dialog does. A pattern that takes too long holds up the worker, and not
-// Obsidian. esbuild.config.mjs builds it by itself, and the guard starts it
+// A worker that tries a regular expression on every line of the notes, or a
+// pattern of the exclude input on every path, before the dialog does. A pattern that takes too long holds up the worker, and not
+// Obsidian. esbuild.config.mjs builds it by itself, and src/worker.ts starts it
 // from the text of its code.
+import { hitsOf } from "./search/exclude.ts";
 import { Matcher, type TextQuery } from "./search/matcher.ts";
 import { takesTooLong } from "./search/slow-note.ts";
 
@@ -38,6 +39,20 @@ export type WorkerMessage =
    */
   | { kind: "failed"; id: number; checked: number; reason: string };
 
+/** A pattern of the exclude input to try on every path */
+export interface PathsMessage {
+  kind: "paths";
+  pattern: RegExp;
+  paths: string[];
+}
+
+/** What the worker tells of the paths */
+export type PathsReply =
+  /** The pattern is being tried from now on */
+  | { kind: "started" }
+  /** The places of the paths that the pattern matches, or null if it failed */
+  | { kind: "tried"; hits: number[] | null };
+
 /** How long the worker tries notes before it reads the messages that came meanwhile */
 const SLICE_MS = 25;
 /** How often the worker tells how far it got, also in the middle of a note */
@@ -61,7 +76,7 @@ function reasonOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function tell(message: WorkerMessage): void {
+function tell(message: WorkerMessage | PathsReply): void {
   self.postMessage(message);
 }
 
@@ -115,12 +130,17 @@ async function check({ id, query, paths, everyNote }: CheckMessage): Promise<voi
   tell({ kind: "done", id });
 }
 
-self.onmessage = (event: MessageEvent<TextsMessage | CheckMessage>) => {
+self.onmessage = (event: MessageEvent<TextsMessage | CheckMessage | PathsMessage>) => {
   const message = event.data;
   if (message.kind === "texts") {
     for (const [path, text] of message.texts) {
       texts.set(path, text);
     }
+    return;
+  }
+  if (message.kind === "paths") {
+    tell({ kind: "started" });
+    tell({ kind: "tried", hits: hitsOf(message.pattern, message.paths) });
     return;
   }
   latest = message.id;

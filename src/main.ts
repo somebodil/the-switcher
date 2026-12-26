@@ -1,8 +1,10 @@
 import { Platform, Plugin } from "obsidian";
+import { ExcludeGuard } from "./exclude-guard.ts";
 import { NoteTexts } from "./note-texts.ts";
 import { KeptIndex } from "./search/file-index.ts";
 import { FileModal } from "./ui/file-modal.ts";
 import { type SearchSwitches, TextModal } from "./ui/text-modal.ts";
+import { releaseWorkerCode, startWorker } from "./worker.ts";
 
 /** Everything the plugin keeps between sessions: what was typed into the exclude inputs. */
 interface PluginData {
@@ -27,6 +29,11 @@ export default class TheSwitcherPlugin extends Plugin {
   /** What each of the two dialogs worked out for the files the last time it was open, so that it is ready sooner the next time */
   private readonly keptFiles = new KeptIndex();
   private readonly keptNotes = new KeptIndex();
+  /** What finds out which paths the exclude input of each dialog hides */
+  private readonly excludeGuards: Record<keyof PluginData, ExcludeGuard> = {
+    fileExclude: new ExcludeGuard(startWorker),
+    textExclude: new ExcludeGuard(startWorker),
+  };
   /** How the query of the text dialog is taken: kept while Obsidian runs, and not written to data.json */
   private readonly switches: SearchSwitches = { regex: false, matchCase: false };
 
@@ -79,7 +86,10 @@ export default class TheSwitcherPlugin extends Plugin {
   }
 
   override onunload(): void {
-    this.noteTexts.guard.dispose();
+    this.noteTexts.guard.stop();
+    this.excludeGuards.fileExclude.stop();
+    this.excludeGuards.textExclude.stop();
+    releaseWorkerCode();
   }
 
   /**
@@ -111,6 +121,7 @@ export default class TheSwitcherPlugin extends Plugin {
   private excludeOptions(key: keyof PluginData) {
     return {
       excludeInput: this.data[key],
+      excludeGuard: this.excludeGuards[key],
       saveExcludeInput: async (value: string) => {
         this.data[key] = value;
         await this.saveData(this.data);

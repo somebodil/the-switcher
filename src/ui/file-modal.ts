@@ -36,11 +36,14 @@ export class FileModal extends SwitcherModal<Hit> {
     });
     this.modalEl.addClass("the-switcher-files");
     this.index = this.buildIndex(options.kept);
-    this.index.exclude(this.excludePatterns);
+    this.startExcluding(app.vault.getFiles());
   }
 
   getSuggestions(query: string): Hit[] {
     this.terms = parseQuery(query);
+    if (this.isExcluding) {
+      return this.show([], 0);
+    }
     const hits = this.index.search(this.terms);
     return this.show(hits.slice(0, MAX_RESULTS), hits.length);
   }
@@ -90,8 +93,10 @@ export class FileModal extends SwitcherModal<Hit> {
     }
   }
 
-  protected onExcludeChange(): void {
-    this.index.exclude(this.excludePatterns);
+  protected onExcludeChange(hidden: ReadonlySet<string> | null): void {
+    if (hidden !== null) {
+      this.index.exclude(hidden);
+    }
   }
 
   protected openResult(hit: Hit, target: Target): Promise<void> {

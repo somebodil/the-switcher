@@ -174,15 +174,15 @@ suite("FileIndex.search: a word that only the extension has", () => {
 });
 
 suite("FileIndex.exclude", () => {
-  it("hides the paths that a pattern matches until the patterns change", () => {
+  it("hides the given paths until it is given others", () => {
     const index = new FileIndex(vault);
     const paths = () => index.search(parseQuery("al")).map((hit) => hit.entry.file.path);
 
-    index.exclude([/^Notes\//, /\.png$/]);
+    index.exclude(new Set(vault.map(({ path }) => path).filter((path) => /^Notes\/|\.png$/.test(path))));
     assert.deepEqual(paths(), ["Projects/Deep/Alpha plan.md", "Archive/alpha-old.md"]);
     assert.equal(index.search([]).length, 3);
 
-    index.exclude([]);
+    index.exclude(new Set());
     assert.equal(paths().length, 7);
   });
 });
@@ -382,11 +382,12 @@ suite("FileIndex: what it keeps from one search and from one index to the next",
     const files = manyFiles(300, numbers(11));
     const index = new FileIndex(files);
     listed(index, "no");
-    index.exclude([/plan/i]);
+    const plans = new Set(files.map(({ path }) => path).filter((path) => /plan/i.test(path)));
+    index.exclude(plans);
     const fresh = new FileIndex(files);
-    fresh.exclude([/plan/i]);
+    fresh.exclude(plans);
     assert.deepEqual(listed(index, "not"), listed(fresh, "not"));
-    index.exclude([]);
+    index.exclude(new Set());
     assert.deepEqual(listed(index, "note"), listed(new FileIndex(files), "note"));
   });
 

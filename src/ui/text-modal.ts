@@ -55,7 +55,7 @@ export interface TextDialogOptions extends DialogOptions {
  */
 export class TextModal extends SwitcherModal<LineMatch> {
   private readonly texts: NoteTexts;
-  /** The notes, for the order of the results and for the exclude patterns */
+  /** The notes, for the order of the results and for the exclude input */
   private readonly notes: FileIndex;
   private readonly switches: SearchSwitches;
   private readonly regexEl: HTMLElement;
@@ -107,13 +107,14 @@ export class TextModal extends SwitcherModal<LineMatch> {
     );
 
     const { vault, workspace } = this.app;
+    const files = vault.getMarkdownFiles();
     // The notes are put in order by their names only, so none of them is given aliases
     this.notes = new FileIndex(
-      vault.getMarkdownFiles().map((note) => toFileInfo(note)),
+      files.map((note) => toFileInfo(note)),
       workspace.getLastOpenFiles(),
       options.kept,
     );
-    this.onExcludeChange();
+    this.startExcluding(files);
 
     // The switches, in the input of the query
     const switchesEl = (this.inputEl.parentElement ?? this.modalEl).createDiv({
@@ -233,6 +234,9 @@ export class TextModal extends SwitcherModal<LineMatch> {
     if (this.isReading) {
       return this.showNothing("Reading the notes...");
     }
+    if (this.isExcluding) {
+      return this.showNothing("Hiding paths...");
+    }
     // The search goes on by itself, and lists again when it found more
     const results = this.runner.resultsFor({ text, ...this.switches });
     if ("problem" in results) {
@@ -286,8 +290,13 @@ export class TextModal extends SwitcherModal<LineMatch> {
     });
   }
 
-  protected onExcludeChange(): void {
-    this.notes.exclude(this.excludePatterns);
+  protected onExcludeChange(hidden: ReadonlySet<string> | null): void {
+    if (hidden === null) {
+      // A note that is to be hidden must not be changed meanwhile. Without a search none is.
+      this.runner.lookIn([]);
+      return;
+    }
+    this.notes.exclude(hidden);
     this.runner.lookIn(this.notes.search([]).map((hit) => hit.entry.file.path));
   }
 

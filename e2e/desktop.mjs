@@ -31,6 +31,7 @@ write("Archive/old memo.md", "colour in the archive\n");
 write("media/pic.png", Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64"));
 write("windows.md", "\uFEFFfoo one\r\nfoo two\r\n");
 write("slow.md", `${"word ".repeat(12)}end of a sentence that goes on.\n`);
+write(`Slow/${"word ".repeat(12)}end of a name that goes on.md`, "word\n");
 write(".obsidian/community-plugins.json", JSON.stringify(["the-switcher"]));
 for (const file of ["main.js", "manifest.json", "styles.css"]) {
   write(`${PLUGIN}/${file}`, readFileSync(join(pluginDir, file)));
@@ -184,6 +185,23 @@ try {
   check("a file is found by its extension", seen.length === 1 && seen[0].startsWith("pic.png"), seen);
   seen = await run(`await t.type("memo"); t.key("e", { mod: true }); const inExclude = document.activeElement.hasClass("the-switcher-exclude"); await t.type("^Archive/, *.png", ".the-switcher-exclude"); return { inExclude, rows: t.rows(), red: t.el(".the-switcher-exclude").hasClass("is-invalid") };`);
   check("the exclude input hides paths, and is red while a pattern is not valid", seen.inExclude && seen.rows.length === 1 && seen.red, seen);
+  // Enough ways to match the long name for hours, so it is found out only by a worker that is stopped
+  seen = await run(`
+    let longest = 0, last = performance.now(), on = true;
+    (async () => { while (on) { await sleep(10); const now = performance.now(); longest = Math.max(longest, now - last); last = now; } })();
+    const exclude = t.el(".the-switcher-exclude");
+    await t.type("^Archive/, ^Slow/(\\\\w+\\\\s?)+$", ".the-switcher-exclude");
+    const red = await t.until(() => exclude.hasClass("is-invalid"));
+    on = false;
+    const slow = { red, title: exclude.title, rows: t.rows() };
+    await t.open("go-to-file");
+    const again = t.el(".the-switcher-exclude").hasClass("is-invalid");
+    await t.type("memo");
+    await t.type("^Archive/", ".the-switcher-exclude");
+    const fixed = { red: t.el(".the-switcher-exclude").hasClass("is-invalid"), rows: t.rows() };
+    await t.type("^Archive/, *.png", ".the-switcher-exclude");
+    return { slow, again, fixed, longest };`);
+  check("a pattern of the exclude input that takes too long is left out, and holds nothing up", seen.slow.red && seen.slow.title.includes("too long") && seen.slow.rows.length === 1 && seen.again && !seen.fixed.red && seen.fixed.rows.length === 1 && seen.longest < 1000, seen);
   seen = await run(`t.key("s", { mod: true }); const inQuery = document.activeElement.hasClass("prompt-input"); const tabs = t.tabs(); t.key("Enter"); await t.until(() => t.active() !== "Start.md"); return { inQuery, active: t.active(), more: t.tabs() - tabs };`);
   check("Enter opens in the current tab", seen.inQuery && seen.active === "Projects/2026/📝 Memo.md" && seen.more === 0, seen);
   await sleep(300);
@@ -226,6 +244,21 @@ try {
   check("Replace all asks, and replaces in every note, the text as it is typed", seen.question === `Replace ${readable} matches of “needle” with “pin & $1” in ${readable} notes?` && seen.first.endsWith("pin & $1 0\n") && seen.last.endsWith("pin & $1 199\n") && seen.count === "0 / 0", seen);
   seen = await run(`const undo = [...document.querySelectorAll(".the-switcher-undo")].pop(); undo.click(); await t.until(() => t.notices().some((n) => n.startsWith("Put back ${readable} notes"))); await t.settled(); return { count: t.count(), last: await app.vault.adapter.read("Many/note 199.md") };`);
   check("Undo puts all of them back", seen.count === `50 / ${readable}` && seen.last === "Line one of 199\nneedle 199\n", seen);
+  seen = await run(`
+    const exclude = t.el(".the-switcher-exclude");
+    exclude.value = "^Many/, ^Slow/(\\\\w+\\\\s?)+$";
+    exclude.dispatchEvent(new Event("input"));
+    t.key("Enter", { alt: true });
+    t.key("Enter", { mod: true, alt: true });
+    await sleep(500);
+    const asked = [...document.querySelectorAll(".modal")].some((m) => !m.hasClass("the-switcher"));
+    const first = await app.vault.adapter.read("Many/note 0.md");
+    await t.until(() => exclude.hasClass("is-invalid"));
+    await t.settled();
+    const count = t.count();
+    await t.type("", ".the-switcher-exclude");
+    return { asked, first, count, after: t.count() };`);
+  check("nothing is replaced until it is known which notes are hidden", !seen.asked && seen.first === "Line one of 0\nneedle 0\n" && seen.count === "0 / 0" && seen.after === `50 / ${readable}`, seen);
   await run(`await t.type("foo"); await t.type("bar", ".the-switcher-replace-input"); t.key("Enter", { alt: true }); await t.until(() => t.rows().length === 1); await sleep(300);`);
   check("a note keeps its byte order mark and its line breaks", read("windows.md") === "\uFEFFbar one\r\nfoo two\r\n", read("windows.md"));
 

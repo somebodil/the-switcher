@@ -5,7 +5,7 @@ type: meta
 ## 규칙
 
 - `src/search`에 Obsidian API를 넣지 않음.
-- 정규식은 먼저 worker(`src/regex-worker.ts`)에서 시험 (`src/regex-guard.ts`).
+- 정규식은 먼저 worker(`src/regex-worker.ts`)에서 시험 (`src/regex-guard.ts`, 제외 입력칸: `src/exclude-guard.ts`).
 
 ## 목록
 

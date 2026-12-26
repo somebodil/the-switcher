@@ -1,7 +1,7 @@
-import workerCode from "virtual:regex-worker";
 import type { CheckMessage, TextsMessage, WorkerMessage } from "./regex-worker.ts";
 import type { TextQuery } from "./search/matcher.ts";
 import type { TextIndex } from "./search/text-index.ts";
+import { startWorker } from "./worker.ts";
 
 /** How a check came out */
 export type CheckResult =
@@ -62,7 +62,6 @@ function keyOf(query: TextQuery): string {
 export class RegexGuard {
   private readonly index: TextIndex;
   private worker: Worker | null = null;
-  private workerUrl: string | null = null;
   /** True once the worker failed. Regular expressions are not checked from then on. */
   private isUnavailable = false;
   /** The version of the text of each note that the worker has */
@@ -144,19 +143,10 @@ export class RegexGuard {
     });
   }
 
-  /** Stops the worker, as when the dialog closes. Which notes are checked is kept. */
+  /** Stops the worker, as when the dialog closes or the plugin is turned off. Which notes are checked is kept. */
   stop(): void {
     this.drop();
     this.stopWorker();
-  }
-
-  /** Stops the worker for good, as when the plugin is turned off. */
-  dispose(): void {
-    this.stop();
-    if (this.workerUrl !== null) {
-      URL.revokeObjectURL(this.workerUrl);
-      this.workerUrl = null;
-    }
   }
 
   /** Sends a check to the worker, with the texts that it does not have yet. */
@@ -203,8 +193,7 @@ export class RegexGuard {
       return this.worker;
     }
     try {
-      this.workerUrl ??= URL.createObjectURL(new Blob([workerCode], { type: "text/javascript" }));
-      const worker = new Worker(this.workerUrl);
+      const worker = startWorker();
       worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
         if (this.worker === worker) {
           this.onMessage(event.data);

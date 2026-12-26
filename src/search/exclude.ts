@@ -58,3 +58,18 @@ export function parseExcludeRules(input: string): ExcludeRules {
   }
   return rules;
 }
+
+/** The places of the paths that a pattern matches, or null if it fails */
+export function hitsOf(pattern: RegExp, paths: readonly string[]): number[] | null {
+  const hits: number[] = [];
+  try {
+    paths.forEach((path, i) => {
+      if (pattern.test(path)) {
+        hits.push(i);
+      }
+    });
+  } catch {
+    return null;
+  }
+  return hits;
+}
