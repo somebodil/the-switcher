@@ -23,7 +23,7 @@ export interface FileInfo {
 }
 
 /** A file with the folded texts that terms are compared with. */
-export interface Entry {
+interface Entry {
   file: FileInfo;
   /** Name with the extension, which terms look at */
   name: string;
@@ -74,7 +74,7 @@ export interface HitView {
  * path is shortened in its middle: the outermost folders and the innermost one
  * are the ones that tell where a file is.
  */
-export interface FolderView {
+interface FolderView {
   /** The folders around the innermost one, cut where the terms match. Empty if there are none. */
   outer: Segment[];
   /**
@@ -287,7 +287,7 @@ export class FileIndex {
    * @param recentPaths paths of the recently opened files, the most recent first
    * @param kept what the index before this one worked out, to be used again and brought up to date
    */
-  constructor(files: FileInfo[], recentPaths: string[] = [], kept?: KeptIndex) {
+  constructor(files: FileInfo[], recentPaths: string[] = [], kept = new KeptIndex()) {
     const recency = new Map(recentPaths.map((path, i) => [path, i]));
     // Many files share a folder, and its path is folded once
     const folders = new Map<string, string>();
@@ -321,60 +321,46 @@ export class FileIndex {
       };
     };
 
-    let all: KeptHit[];
-    if (kept === undefined) {
-      all = files.map(make);
-    } else {
-      // A file that is as the index before had it keeps what was worked out for it then, and goes
-      // to the place it had. So putting the files in order takes a look at each and not a sort of
-      // all: between two times that a dialog opens, few files change their place. A file that the
-      // index before did not have goes to the end, and finds its place from there.
-      const round = ++kept.round;
-      const placed = new Array<KeptHit | undefined>(kept.hits.size);
-      const added: KeptHit[] = [];
-      for (const file of files) {
-        let hit = kept.hits.get(file.path);
-        if (hit === undefined || hit.round === round || !sameFile(hit.entry.file, file)) {
-          hit = make(file);
-          kept.hits.set(file.path, hit);
-          added.push(hit);
+    // A file that is as the index before had it keeps what was worked out for it then, and goes
+    // to the place it had. So putting the files in order takes a look at each and not a sort of
+    // all: between two times that a dialog opens, few files change their place. A file that the
+    // index before did not have goes to the end, and finds its place from there.
+    const round = ++kept.round;
+    const placed = new Array<KeptHit | undefined>(kept.hits.size);
+    const added: KeptHit[] = [];
+    for (const file of files) {
+      let hit = kept.hits.get(file.path);
+      if (hit === undefined || hit.round === round || !sameFile(hit.entry.file, file)) {
+        hit = make(file);
+        kept.hits.set(file.path, hit);
+        added.push(hit);
+      } else {
+        hit.entry.file = file;
+        // Another file may have the place, if this one was not among the files the last time
+        if (placed[hit.place] === undefined) {
+          placed[hit.place] = hit;
         } else {
-          hit.entry.file = file;
-          if (hit.place >= 0 && hit.place < placed.length && placed[hit.place] === undefined) {
-            placed[hit.place] = hit;
-          } else {
-            added.push(hit);
-          }
-        }
-        hit.round = round;
-      }
-      all = [];
-      for (const hit of placed) {
-        if (hit !== undefined) {
-          all.push(hit);
+          added.push(hit);
         }
       }
-      for (const hit of added) {
-        all.push(hit);
-      }
-      // What is kept of files that are gone is dropped once it is a good part of all
-      if (kept.hits.size > files.length + 256) {
-        for (const [path, hit] of kept.hits) {
-          if (hit.round !== round) {
-            kept.hits.delete(path);
-          }
+      hit.round = round;
+    }
+    // What is kept of files that are gone is dropped once it is a good part of all
+    if (kept.hits.size > files.length + 256) {
+      for (const [path, hit] of kept.hits) {
+        if (hit.round !== round) {
+          kept.hits.delete(path);
         }
       }
     }
+    const all = [...placed.filter((hit) => hit !== undefined), ...added];
     for (const hit of all) {
       hit.entry.recency = recency.get(hit.entry.file.path) ?? NOT_RECENT;
     }
     all.sort(compare);
-    if (kept !== undefined) {
-      for (let i = 0; i < all.length; i++) {
-        all[i].place = i;
-      }
-    }
+    all.forEach((hit, i) => {
+      hit.place = i;
+    });
     this.all = all;
     this.visible = this.all;
   }

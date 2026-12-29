@@ -31,8 +31,9 @@ body:not(.is-mobile) .the-switcher.prompt {
  * part: the query is typed on the background of a note, the results are a list
  * like the lists of the sidebars, and the rows between them are a little
  * darker than both. The preview has a little of the accent colour in it, so
- * that it is neither the query nor the list. The edge is darker than that of other dialogs, for a note
- * that is behind the dialog and has the colour of the query.
+ * that it is neither the query nor the list. The edge is darker than that of
+ * other dialogs, for a note that is behind the dialog and has the colour of the
+ * query.
  */
 .the-switcher.prompt {
   --the-switcher-bar: color-mix(
@@ -49,7 +50,9 @@ body:not(.is-mobile) .the-switcher.prompt {
   border-color: var(--background-modifier-border-focus);
 }
 
+/* Results that are too wide are cut. They do not get a scroll bar from left to right. */
 .the-switcher .prompt-results {
+  overflow-x: hidden;
   background-color: var(--background-secondary);
 }
 
@@ -68,11 +71,6 @@ body:not(.is-mobile) .the-switcher.prompt {
     calc(100vh - var(--the-switcher-top) - var(--the-switcher-window-margin))
   );
   max-height: none;
-}
-
-/* Results that are too wide are cut. They do not get a scroll bar from left to right. */
-.the-switcher .prompt-results {
-  overflow-x: hidden;
 }
 
 .the-switcher.is-tall > .prompt-results,

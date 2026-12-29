@@ -1,7 +1,7 @@
 // A worker that tries a regular expression on every line of the notes, or a
-// pattern of the exclude input on every path, before the dialog does. A pattern that takes too long holds up the worker, and not
-// Obsidian. esbuild.config.mjs builds it by itself, and src/worker.ts starts it
-// from the text of its code.
+// pattern of the exclude input on every path, before the dialog does. A pattern
+// that takes too long holds up the worker, and not Obsidian. esbuild.config.mjs
+// builds it by itself, and src/worker.ts starts it from the text of its code.
 import { hitsOf } from "./search/exclude.ts";
 import { Matcher, type TextQuery } from "./search/matcher.ts";
 import { takesTooLong } from "./search/slow-note.ts";
