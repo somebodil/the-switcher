@@ -260,8 +260,6 @@ export class Matcher {
    * of them: the time it takes is the time the pattern needs.
    */
   tryAll(line: string): void {
-    if (!this.isEmpty) {
-      line.replace(this.pattern, "");
-    }
+    line.replace(this.pattern, "");
   }
 }

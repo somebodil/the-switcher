@@ -1,6 +1,7 @@
 import { type App, MarkdownView } from "obsidian";
 import { RegexGuard } from "./regex-guard.ts";
 import { TextIndex } from "./search/text-index.ts";
+import { startWorker } from "./worker.ts";
 
 /** How many notes are read or written at the same time */
 const BATCH_SIZE = 64;
@@ -70,7 +71,7 @@ function openNotes(app: App): { path: string; view: MarkdownView }[] {
 export class NoteTexts {
   readonly index = new TextIndex();
   /** Tries a regular expression on the texts before a search does */
-  readonly guard = new RegexGuard(this.index);
+  readonly guard = new RegexGuard(this.index, startWorker);
   private readonly app: App;
   /** When each note was last modified at the time it was read */
   private readonly readAt = new Map<string, number>();

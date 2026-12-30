@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { parseExcludeRules, splitPatterns } from "./exclude.ts";
+import { hitsOf, parseExcludeRules, splitPatterns } from "./exclude.ts";
 
 describe("splitPatterns", () => {
   const cases: [input: string, expected: string[]][] = [
@@ -47,5 +47,16 @@ describe("parseExcludeRules", () => {
       rules.patterns.map((pattern) => pattern.source),
       ["^a\\/"],
     );
+  });
+});
+
+describe("hitsOf", () => {
+  it("gives the places of the paths that a pattern matches", () => {
+    assert.deepEqual(hitsOf(/^a/i, ["b/a", "A/b", "a"]), [1, 2]);
+    assert.deepEqual(hitsOf(/x/, ["a"]), []);
+  });
+
+  it("is null for a pattern that fails, as it can on a long text", () => {
+    assert.equal(hitsOf(/^(a|b)*$/, ["a", "a".repeat(20_000_000)]), null);
   });
 });

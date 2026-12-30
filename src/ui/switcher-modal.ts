@@ -186,17 +186,12 @@ export abstract class SwitcherModal<T> extends SuggestModal<T> {
     this.inputEl.dispatchEvent(new Event("input"));
   }
 
-  /** Moves the selection to the result before or after it, as the arrow keys do. */
-  protected moveSelection(key: "ArrowUp" | "ArrowDown"): void {
-    this.inputEl.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  /** Moves the selection to the next result, as the arrow key does. */
+  protected selectNext(): void {
+    this.inputEl.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
   }
 
-  /** Tells how many results are shown of how many there are. */
-  protected show(results: T[], total: number): T[] {
-    this.setStatus(`${results.length} / ${total}`);
-    return results;
-  }
-
+  /** Shows a text at the right of the exclude input: how many results are listed of how many there are, or what is going on. */
   protected setStatus(text: string): void {
     this.countEl.setText(text);
   }
@@ -454,11 +449,8 @@ export abstract class SwitcherModal<T> extends SuggestModal<T> {
   }
 }
 
-/** The aliases of a file that has none */
-const NO_ALIASES: string[] = [];
-
 /** What the index of a dialog needs to know about a file. */
-export function toFileInfo(file: TFile, aliases = NO_ALIASES): FileInfo {
+export function toFileInfo(file: TFile, aliases: string[] = []): FileInfo {
   return {
     path: file.path,
     basename: file.basename,

@@ -1,7 +1,6 @@
 import type { CheckMessage, TextsMessage, WorkerMessage } from "./regex-worker.ts";
 import type { TextQuery } from "./search/matcher.ts";
 import type { TextIndex } from "./search/text-index.ts";
-import { startWorker } from "./worker.ts";
 
 /** How a check came out */
 export type CheckResult =
@@ -61,6 +60,7 @@ function keyOf(query: TextQuery): string {
  */
 export class RegexGuard {
   private readonly index: TextIndex;
+  private readonly start: () => Worker;
   private worker: Worker | null = null;
   /** True once the worker failed. Regular expressions are not checked from then on. */
   private isUnavailable = false;
@@ -79,8 +79,9 @@ export class RegexGuard {
   private timer: number | null = null;
   private tickAt = 0;
 
-  constructor(index: TextIndex) {
+  constructor(index: TextIndex, start: () => Worker) {
     this.index = index;
+    this.start = start;
   }
 
   /**
@@ -185,7 +186,7 @@ export class RegexGuard {
       return;
     }
     this.unread += length;
-    this.watch();
+    this.watch(pending);
   }
 
   private startWorker(): Worker | null {
@@ -193,7 +194,7 @@ export class RegexGuard {
       return this.worker;
     }
     try {
-      const worker = startWorker();
+      const worker = this.start();
       worker.onmessage = (event: MessageEvent<WorkerMessage>) => {
         if (this.worker === worker) {
           this.onMessage(event.data);
@@ -256,29 +257,22 @@ export class RegexGuard {
     }
   }
 
-  /** Looks now and then whether the worker is silent, while a check is going on. */
-  private watch(): void {
-    if (this.timer !== null) {
-      return;
-    }
+  /** Looks now and then whether the worker is silent, until the check ends. */
+  private watch(pending: Pending): void {
     this.tickAt = performance.now();
-    this.timer = window.setTimeout(() => this.onTick(), TICK_MS);
+    this.timer = window.setTimeout(() => this.onTick(pending), TICK_MS);
   }
 
-  private onTick(): void {
-    this.timer = null;
-    if (!this.pending) {
-      return;
-    }
+  private onTick(pending: Pending): void {
     const now = performance.now();
     // While the window was held up, it could not hear the worker. That time does not count.
     if (now - this.tickAt > 2 * TICK_MS) {
       this.heardAt = Math.max(this.heardAt, now - TICK_MS);
     }
     if (now - this.heardAt > SILENCE_MS + this.unread / READ_CHARS_PER_MS) {
-      this.onSilence(this.pending);
+      this.onSilence(pending);
     } else {
-      this.watch();
+      this.watch(pending);
     }
   }
 

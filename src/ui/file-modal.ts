@@ -41,11 +41,10 @@ export class FileModal extends SwitcherModal<Hit> {
 
   getSuggestions(query: string): Hit[] {
     this.terms = parseQuery(query);
-    if (this.isExcluding) {
-      return this.show([], 0);
-    }
-    const hits = this.index.search(this.terms);
-    return this.show(hits.slice(0, MAX_RESULTS), hits.length);
+    const hits = this.isExcluding ? [] : this.index.search(this.terms);
+    const listed = hits.slice(0, MAX_RESULTS);
+    this.setStatus(`${listed.length} / ${hits.length}`);
+    return listed;
   }
 
   renderSuggestion(hit: Hit, el: HTMLElement): void {

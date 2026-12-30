@@ -85,8 +85,6 @@ interface FolderView {
 }
 
 const NOT_RECENT = Number.MAX_SAFE_INTEGER;
-/** The aliases of a file that has none. Most have none, and need no list of their own. */
-const NO_ALIASES: string[] = [];
 
 const collator = new Intl.Collator();
 
@@ -257,21 +255,14 @@ export class KeptIndex {
 
 /** True if what the search works out for a file is the same for the two. The time of the last change is not among it. */
 function sameFile(a: FileInfo, b: FileInfo): boolean {
-  if (a.basename !== b.basename || a.extension !== b.extension || a.folder !== b.folder || a.path !== b.path) {
-    return false;
-  }
-  if (a.aliases === b.aliases) {
-    return true;
-  }
-  if (a.aliases.length !== b.aliases.length) {
-    return false;
-  }
-  for (let i = 0; i < a.aliases.length; i++) {
-    if (a.aliases[i] !== b.aliases[i]) {
-      return false;
-    }
-  }
-  return true;
+  return (
+    a.path === b.path &&
+    a.basename === b.basename &&
+    a.extension === b.extension &&
+    a.folder === b.folder &&
+    a.aliases.length === b.aliases.length &&
+    a.aliases.every((alias, i) => alias === b.aliases[i])
+  );
 }
 
 /** The files of a vault, ready to be searched by name. */
@@ -294,7 +285,7 @@ export class FileIndex {
     const make = (file: FileInfo): KeptHit => {
       const sortText = toSortText(file.basename);
       const name = fold(searchableName(file));
-      const aliases = file.aliases.length === 0 ? NO_ALIASES : file.aliases.map(fold);
+      const aliases = file.aliases.map(fold);
       let folder = folders.get(file.folder);
       if (folder === undefined) {
         folder = fold(file.folder);
@@ -307,7 +298,7 @@ export class FileIndex {
           dot: name.lastIndexOf("."),
           aliases,
           plainName: stripEmoji(name),
-          plainAliases: aliases.length === 0 ? NO_ALIASES : aliases.map(stripEmoji),
+          plainAliases: aliases.map(stripEmoji),
           folder,
           sortText,
           isMarkdown: file.extension === "md",
@@ -330,7 +321,7 @@ export class FileIndex {
     const added: KeptHit[] = [];
     for (const file of files) {
       let hit = kept.hits.get(file.path);
-      if (hit === undefined || hit.round === round || !sameFile(hit.entry.file, file)) {
+      if (hit === undefined || !sameFile(hit.entry.file, file)) {
         hit = make(file);
         kept.hits.set(file.path, hit);
         added.push(hit);

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import type { CheckResult } from "../regex-guard.ts";
 import type { TextQuery } from "./matcher.ts";
 import { type Guard, type Results, SearchRunner } from "./search-runner.ts";
@@ -257,6 +257,15 @@ describe("SearchRunner with a regular expression", () => {
       assert.equal(guard.checks, 3);
     }));
 
+  it("tries another query after it gave up on one", () =>
+    withRunner({ "a.md": "aaaa!" }, async ({ type, guard }) => {
+      type("(a+)+$", true);
+      guard.finish({ kind: "slow", path: "a.md" });
+      await settle();
+      searchOf(type("a+", true));
+      assert.equal(guard.checks, 2);
+    }));
+
   it("gives up on one that fails in a note", () =>
     withRunner({ "a.md": "x", "b.md": "y" }, async ({ type, guard, listings }) => {
       type("y", true);
@@ -376,6 +385,19 @@ describe("SearchRunner.searchToTheEnd", () => {
       assert.equal(searchOf(listings.at(-1)), again);
     }));
 
+  it("has a note that changed while the guard tried the others tried again, and waits for that", () =>
+    withRunner({ "a.md": "x1", "b.md": "y" }, async ({ index, runner, type, guard }) => {
+      const search = searchOf(type("x\\d", true));
+      const ended = runner.searchToTheEnd(() => false);
+      index.set("b.md", "x2");
+      guard.finish({ kind: "fast" });
+      await until(() => guard.pending !== null, "another check");
+      assert.deepEqual(guard.pending?.paths, ["b.md"]);
+      guard.finish({ kind: "fast" });
+      assert.equal(await ended, search);
+      assert.deepEqual(linesOf(search), ["a.md:0", "b.md:0"]);
+    }));
+
   it("lists the search that it starts anew, also when that finds less than was listed", () =>
     withRunner({ "a.md": "x1\nx2", "b.md": "x3" }, async ({ index, runner, type, guard, listings }) => {
       const search = searchOf(type("x\\d", true));
@@ -390,6 +412,94 @@ describe("SearchRunner.searchToTheEnd", () => {
       assert.deepEqual(linesOf(again), ["b.md:0"]);
       assert.equal(searchOf(listings.at(-1)), again);
     }));
+});
+
+describe("SearchRunner with a search that takes several parts", () => {
+  const many = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`note${i}.md`, `fox ${i}`]));
+
+  // The time of a part is over at the first look at the clock
+  beforeEach(() => {
+    let now = 0;
+    mock.method(performance, "now", () => (now += 20));
+  });
+  afterEach(() => mock.restoreAll());
+
+  it("goes on by itself, fills the list as it finds more, and tells the total once the list has all it gets", () =>
+    withRunner(many, async ({ type, listings, totals }) => {
+      const search = searchOf(type("fox"));
+      assert.equal(search.done, false);
+      await until(() => search.done, "the search to end");
+      assert.deepEqual(totals, [[50, 100]]);
+      assert.ok(listings.length > 1);
+    }));
+
+  it("runs to its end at once when all of it is needed, and lists that", () =>
+    withRunner(many, async ({ type, runner, listings }) => {
+      const search = searchOf(type("fox"));
+      assert.equal(search.done, false);
+      assert.equal(await runner.searchToTheEnd(() => false), search);
+      assert.equal(search.done, true);
+      assert.equal(searchOf(listings.at(-1)), search);
+    }));
+
+  it("counts all matches, however many parts that takes", () =>
+    withRunner(
+      Object.fromEntries(Object.keys(many).map((path) => [path, "fox fox fox"])),
+      async ({ runner, type }) => {
+        type("fox");
+        const search = await runner.searchToTheEnd(() => false);
+        assert.ok(search);
+        assert.equal((await runner.count(search))?.count, 300);
+      },
+    ));
+
+  it("gives up when the pattern fails later on", async () => {
+    /** A search that fails from the given run on */
+    let failsFrom = 0;
+    let runs = 0;
+    class LateSearch extends TextSearch {
+      override run(...rest: Parameters<TextSearch["run"]>): void {
+        if (++runs >= failsFrom) {
+          throw new RangeError("Maximum call stack size exceeded");
+        }
+        super.run(...rest);
+      }
+    }
+    class LateIndex extends TextIndex {
+      override searchOn(_before: TextSearch | null, ...rest: [TextSearch["matcher"], readonly string[], number]): TextSearch {
+        return new LateSearch(new Map(Object.entries(many)), ...rest);
+      }
+    }
+    const problem = { problem: { kind: "failed", path: null, reason: "Maximum call stack size exceeded" } };
+    failsFrom = 2;
+    // In the part that comes by itself
+    await withRunner(many, async ({ type, listings, runner }) => {
+      searchOf(type("fox"));
+      await until(() => listings.length > 0, "the list to be filled again");
+      assert.deepEqual(listings, [problem]);
+      assert.equal(runner.search, null);
+    }, new LateIndex());
+    runs = 0;
+    failsFrom = 3;
+    // While it is run to its end
+    await withRunner(many, async ({ type, listings, runner }) => {
+      searchOf(type("fox"));
+      for (let i = 0; i < 10; i++) {
+        await Promise.resolve();
+      }
+      assert.equal(runs, 2);
+      assert.equal(await runner.searchToTheEnd(() => false), null);
+      assert.deepEqual(listings, [problem]);
+    }, new LateIndex());
+    runs = 0;
+    failsFrom = 2;
+    // When notes were changed
+    await withRunner({ "note0.md": "fox" }, async ({ type, listings, runner }) => {
+      searchOf(type("fox"));
+      assert.equal(await runner.searchAgain(null, () => 50), false);
+      assert.deepEqual(listings, [problem]);
+    }, new LateIndex());
+  });
 });
 
 describe("SearchRunner.searchAgain", () => {
