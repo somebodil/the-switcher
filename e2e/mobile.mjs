@@ -40,7 +40,9 @@ try {
   adb("shell", "am", "start", "-n", "md.obsidian/.MainActivity");
   await sleep(5000);
   await open();
-  before = await page.eval(`["mobile-external-vaults", "mobile-selected-vault"].map((key) => [key, localStorage.getItem(key)])`);
+  // While the app starts, it writes the vault it opens over the one that is chosen here
+  while (!(await page.eval(`(typeof app !== "undefined" && app.workspace?.layoutReady) || [...document.querySelectorAll("button")].some((b) => b.textContent.trim())`))) await sleep(500);
+  before = await page.eval(`["mobile-external-vaults", "mobile-selected-vault", ${JSON.stringify("enable-plugin-" + onDevice)}].map((key) => [key, localStorage.getItem(key)])`);
   await page.eval(`(() => {
     const vaults = JSON.parse(localStorage.getItem("mobile-external-vaults") || "[]");
     const path = ${JSON.stringify(onDevice)};
@@ -56,8 +58,8 @@ try {
     if ((await page.eval(`typeof app !== "undefined" && app.workspace?.layoutReady ? app.vault.getName() : null`)) === vaultName) break;
     // A vault that was open when the app was stopped opens from a screen that asks first
     await page.eval(`[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Open vault")?.click()`);
-    page.close();
     if (i > 40) throw new Error("the vault did not open");
+    page.close();
   }
   await page.eval(dialogTools(false));
   const run = (body) => page.eval(`(async () => { ${body} })()`);
