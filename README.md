@@ -75,7 +75,7 @@ Words are separated by spaces, and a file has to match all of them. Upper and lo
 5. Then recently opened files.
 6. Then recently modified files.
 
-Emoji are skipped in steps 1 and 2, so `📝 Memo` starts with `memo` and is listed under M.
+Emoji are skipped in steps 1 and 3, so `📝 Memo` starts with `memo` and is listed under M.
 
 ## Find in files
 
@@ -259,7 +259,9 @@ npm run build   # type check, then the main.js of a release
 - `src/note-texts.ts` reads the notes for Find in files, and changes them when text is replaced.
 - `src/regex-guard.ts` has `src/regex-worker.ts` try a regular expression on the notes in a worker, before a search looks at them. `src/exclude-guard.ts` does the same for the exclude input and the paths. A plugin has one file of code, so `esbuild.config.mjs` builds the worker by itself and puts its code into `main.js` as a text.
 - `src/main.ts` adds the commands and saves the exclude inputs.
-- `e2e/desktop.mjs` runs a build inside the desktop app of Obsidian, on a vault that it makes, and checks what the dialogs do through the debugging port of the app: `node e2e/desktop.mjs <work folder> <folder with the three files> <Obsidian program>`.
+- `e2e/` runs a build inside Obsidian, on a vault that it makes, and checks what the dialogs do through the debugging port of the app. `e2e/page.mjs` is what the two tests share.
+    - The desktop app: `node e2e/desktop.mjs <work folder> <folder with the three files> <Obsidian program>`.
+    - The Android app, on an emulator or a device that `adb` works with: `node e2e/mobile.mjs <work folder> <folder with the three files>`.
 
 To try a build, copy `main.js`, `manifest.json`, and `styles.css` to `.obsidian/plugins/the-switcher/` in a vault.
 
