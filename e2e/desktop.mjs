@@ -3,11 +3,11 @@
 import { spawn } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { checks, connect, dialogTools, sleep } from "./page.mjs";
 
 const [work, pluginDir, obsidian, port = "9371"] = process.argv.slice(2);
 const isMac = process.platform === "darwin";
 const isWindows = process.platform === "win32";
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 rmSync(work, { recursive: true, force: true });
 const vault = join(work, "vault");
@@ -44,63 +44,16 @@ writeFileSync(join(profile, "obsidian.json"), JSON.stringify({ vaults: { e2e0000
 
 const app = spawn(obsidian, [`--user-data-dir=${profile}`, `--remote-debugging-port=${port}`, "--remote-allow-origins=*", "--disable-renderer-backgrounding", "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows", "--no-first-run"], { stdio: "ignore", detached: true });
 
-async function connect() {
-  for (let i = 0; i < 240; i++) {
-    const list = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json(), () => []);
-    const target = list.find((t) => t.type === "page" && t.url.startsWith("app://obsidian.md/index.html"));
-    if (target?.webSocketDebuggerUrl) {
-      const ws = new WebSocket(target.webSocketDebuggerUrl);
-      await new Promise((resolve, reject) => {
-        ws.onopen = resolve;
-        ws.onerror = reject;
-      });
-      let id = 0;
-      const waiting = new Map();
-      ws.onmessage = (event) => {
-        const message = JSON.parse(event.data);
-        waiting.get(message.id)?.(message);
-        waiting.delete(message.id);
-      };
-      const send = async (method, params) => {
-        const n = ++id;
-        const answer = new Promise((r) => waiting.set(n, r));
-        ws.send(JSON.stringify({ id: n, method, params }));
-        const message = await answer;
-        if (message.error) throw new Error(JSON.stringify(message.error));
-        return message.result;
-      };
-      return {
-        send,
-        close: () => ws.close(),
-        async eval(expression) {
-          const { result, exceptionDetails } = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
-          if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? JSON.stringify(exceptionDetails));
-          return result.value;
-        },
-      };
-    }
-    await sleep(250);
-  }
-  throw new Error("Obsidian did not open the vault");
-}
-
-const failures = [];
-const check = (what, ok, detail) => {
-  console.log(ok ? "ok  " : "FAIL", what, ok ? "" : JSON.stringify(detail));
-  if (!ok) failures.push(what);
-};
-
+const { failures, check } = checks();
 let page;
 try {
-  page = await connect();
-  const ready = () => page.eval(`(async () => {
+  page = await connect(port, (target) => target.url.startsWith("app://obsidian.md/index.html"));
+  await page.eval(`(async () => {
     window.sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     while (typeof app === "undefined" || !app.workspace || !app.vault) await sleep(50);
     await new Promise((r) => app.workspace.onLayoutReady(r));
     return true;
   })()`);
-  // Obsidian can load its page a second time as it starts, which ends what runs in the first one
-  await ready().catch(() => sleep(1000).then(ready));
   await page.send("Emulation.setFocusEmulationEnabled", { enabled: true });
   await page.eval(`(async () => {
     for (let i = 0; i < 30; i++) {
@@ -113,63 +66,12 @@ try {
     await app.plugins.loadManifests();
     if (!app.plugins.plugins["the-switcher"]) await app.plugins.enablePlugin("the-switcher");
 
-    // What the tests do in a dialog, and what they see there
-    window.t = {
-      el: (selector) => document.querySelector(".the-switcher " + selector),
-      async until(test, ms = 10000) {
-        const end = Date.now() + ms;
-        while (Date.now() < end) {
-          const value = await test();
-          if (value) return value;
-          await sleep(30);
-        }
-        return false;
-      },
-      // Obsidian puts dialogs into the window that last had the focus, which that of the test may never get
-      takeFocus() { activeWindow = window; activeDocument = document; },
-      async open(command) {
-        t.close();
-        t.takeFocus();
-        app.commands.executeCommandById("the-switcher:" + command);
-        await t.until(() => t.el(".prompt-input"));
-        await t.settled();
-      },
-      close() { while (t.el(".prompt-input")) t.key("Escape"); },
-      count: () => t.el(".the-switcher-count")?.textContent,
-      // Until the numbers stand still: every note was looked at
-      async settled() {
-        let last;
-        for (let same = 0, i = 0; same < 4 && i < 300; i++) {
-          const now = t.count() + t.rows().length + (t.el(".suggestion-empty")?.textContent ?? "");
-          same = now === last && !/\\.\\.\\./.test(now) ? same + 1 : 0;
-          last = now;
-          await sleep(50);
-        }
-      },
-      async type(text, selector = ".prompt-input") {
-        const input = t.el(selector);
-        input.focus();
-        input.value = text;
-        input.dispatchEvent(new Event("input"));
-        await t.settled();
-      },
-      key(key, { mod = false, alt = false, repeat = false } = {}) {
-        t.takeFocus();
-        const el = document.activeElement ?? document.body;
-        const code = key.length === 1 ? "Key" + key.toUpperCase() : key;
-        el.dispatchEvent(new KeyboardEvent("keydown", { key, code, keyCode: key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0, altKey: alt, metaKey: mod && ${isMac}, ctrlKey: mod && ${!isMac}, repeat, bubbles: true, cancelable: true }));
-      },
-      rows: () => [...document.querySelectorAll(".the-switcher .suggestion-item")].map((el) => el.textContent),
-      selected: () => [...document.querySelectorAll(".the-switcher .suggestion-item")].findIndex((el) => el.hasClass("is-selected")),
-      notices: () => [...document.querySelectorAll(".notice")].map((el) => el.textContent),
-      active: () => app.workspace.getActiveFile()?.path,
-      tabs: () => { let n = 0; app.workspace.iterateRootLeaves(() => { n++; }); return n; },
-    };
     // Out of the way of whoever uses the computer
     try { window.electron?.remote?.getCurrentWindow().minimize(); } catch { /* it stays */ }
     return true;
   })()`);
   console.log("Obsidian", await page.eval(`navigator.userAgent.match(/obsidian\\/([\\d.]+)/i)?.[1]`), await page.eval(`document.title`));
+  await page.eval(dialogTools(isMac));
   const run = (body) => page.eval(`(async () => { ${body} })()`);
 
   // Go to file
@@ -214,7 +116,9 @@ try {
 
   // Find in files
   seen = await run(`await t.type("needle"); const hidden = t.count(); await t.type("", ".the-switcher-exclude"); return { hidden, count: t.count(), rows: t.rows().length };`);
-  const readable = isWindows ? 200 : 200 - locked.length;
+  // Windows takes only the writing away
+  const writable = 200 - locked.length;
+  const readable = isWindows ? 200 : writable;
   check("every line of every note is found, also when some notes cannot be read", seen.hidden === "0 / 0" && seen.count === `50 / ${readable}` && seen.rows === 50, seen);
   seen = await run(`await t.type("colour"); t.key("ArrowDown"); await sleep(200); return { rows: t.rows(), preview: t.el(".the-switcher-preview-path")?.textContent, line: t.el(".the-switcher-preview-line.is-match")?.textContent, marks: document.querySelectorAll(".the-switcher-preview .the-switcher-hit").length };`);
   check("the lines come by the name of the note, and the preview follows the selection", seen.rows.join("|") === "colour and Color📝 Memo:5|last colour📝 Memo:6|colour in the archiveold memo:1" && seen.preview.endsWith("Memo.md") && seen.line === "6last colour" && seen.marks === 2, seen);
@@ -240,10 +144,34 @@ try {
   check("Alt+Enter replaces in the selected line only", seen.rows === 1 && seen.disk === "EXAMPLE: anna\nbob@test.com and carl@test.com\n" && seen.notices.some((n) => n.startsWith("Replaced 1 match in people")), seen);
   seen = await run(`document.querySelector(".the-switcher-undo").click(); await t.until(() => t.rows().length === 2); return { rows: t.rows().length, disk: await app.vault.adapter.read("Projects/people.md") };`);
   check("Undo puts the note back", seen.rows === 2 && seen.disk.startsWith("anna@example.com\n"), seen);
-  seen = await run(`t.key("r", { alt: true }); await t.type("needle"); await t.type("pin & $1", ".the-switcher-replace-input"); t.key("Enter", { mod: true, alt: true }); const asked = await t.until(() => [...document.querySelectorAll(".modal")].find((m) => !m.hasClass("the-switcher"))); const question = asked.querySelector("p").textContent; asked.querySelector(".mod-cta").click(); await t.until(() => t.notices().some((n) => n.startsWith("Replaced ${readable} "))); await t.settled(); return { question, count: t.count(), first: await app.vault.adapter.read("Many/note 0.md"), last: await app.vault.adapter.read("Many/note 199.md") };`);
-  check("Replace all asks, and replaces in every note, the text as it is typed", seen.question === `Replace ${readable} matches of “needle” with “pin & $1” in ${readable} notes?` && seen.first.endsWith("pin & $1 0\n") && seen.last.endsWith("pin & $1 199\n") && seen.count === "0 / 0", seen);
-  seen = await run(`const undo = [...document.querySelectorAll(".the-switcher-undo")].pop(); undo.click(); await t.until(() => t.notices().some((n) => n.startsWith("Put back ${readable} notes"))); await t.settled(); return { count: t.count(), last: await app.vault.adapter.read("Many/note 199.md") };`);
+  seen = await run(`t.key("r", { alt: true }); await t.type("needle"); await t.type("pin & $1", ".the-switcher-replace-input"); t.key("Enter", { mod: true, alt: true }); const asked = await t.until(() => [...document.querySelectorAll(".modal")].find((m) => !m.hasClass("the-switcher"))); const question = asked.querySelector("p").textContent; asked.querySelector(".mod-cta").click(); await t.until(() => t.notices().some((n) => n.startsWith("Replaced ${writable} "))); await t.settled(); return { question, count: t.count(), notices: t.notices(), first: await app.vault.adapter.read("Many/note 0.md"), last: await app.vault.adapter.read("Many/note 199.md") };`);
+  check("Replace all asks, and replaces in every note that can be written, the text as it is typed", seen.question === `Replace ${readable} matches of “needle” with “pin & $1” in ${readable} notes?` && seen.first.endsWith("pin & $1 0\n") && seen.last.endsWith("pin & $1 199\n") && seen.notices.some((n) => n.startsWith("Could not replace in")) === isWindows && seen.count === (isWindows ? "4 / 4" : "0 / 0"), seen);
+  seen = await run(`const undo = [...document.querySelectorAll(".the-switcher-undo")].pop(); undo.click(); await t.until(() => t.notices().some((n) => n.startsWith("Put back ${writable} notes"))); await t.settled(); return { count: t.count(), last: await app.vault.adapter.read("Many/note 199.md") };`);
   check("Undo puts all of them back", seen.count === `50 / ${readable}` && seen.last === "Line one of 199\nneedle 199\n", seen);
+  // Mod+Alt+Enter as the keyboard gives it while the keys are held down: again and again, also once the question is there
+  const press = (type, autoRepeat = false) =>
+    page.send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: 1 + (isMac ? 4 : 2), autoRepeat, ...(type === "keyUp" ? {} : { text: "\r", unmodifiedText: "\r" }) });
+  await run(`t.el(".the-switcher-replace-input").focus();`);
+  await press("keyDown");
+  await run(`await t.until(() => [...document.querySelectorAll(".modal")].some((m) => !m.hasClass("the-switcher")));`);
+  for (let i = 0; i < 5; i++) {
+    await press("keyDown", true);
+  }
+  await press("keyUp");
+  seen = await run(`await sleep(500); const asked = [...document.querySelectorAll(".modal")].find((m) => !m.hasClass("the-switcher")); const first = await app.vault.adapter.read("Many/note 0.md"); [...asked?.querySelectorAll("button") ?? []].pop()?.click(); return { asked: !!asked, first };`);
+  check("keys that are held down do not answer the question of Replace all", seen.asked && seen.first === "Line one of 0\nneedle 0\n", seen);
+  seen = await run(`
+    await t.type("first"); t.key("Enter", { alt: true });
+    await t.until(() => t.rows().length === 0);
+    await t.open("find-in-files"); await t.type("first");
+    const before = t.rows().length;
+    [...document.querySelectorAll(".the-switcher-undo")].pop().click();
+    await t.until(() => t.rows().length === 1, 3000);
+    const after = t.rows();
+    t.key("r", { mod: true });
+    await t.type("needle");
+    return { before, after };`);
+  check("a dialog that was opened since shows what Undo puts back", seen.before === 0 && seen.after.length === 1, seen);
   seen = await run(`
     const exclude = t.el(".the-switcher-exclude");
     exclude.value = "^Many/, ^Slow/(\\\\w+\\\\s?)+$";

@@ -31,13 +31,15 @@ export class ConfirmModal extends Modal {
       this.close();
       onConfirm();
     });
+    confirmEl.addEventListener("keydown", (evt) => {
+      if (evt.repeat) {
+        // The key that asked the question is still held down, and does not answer it
+        evt.preventDefault();
+      }
+    });
     buttonsEl
       .createEl("button", { text: "Cancel" })
       .addEventListener("click", () => this.close());
     confirmEl.focus();
-  }
-
-  override onClose(): void {
-    this.contentEl.empty();
   }
 }

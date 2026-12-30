@@ -54,6 +54,9 @@ export interface TextDialogOptions extends DialogOptions {
  * has it. It can replace the text as well, in one line or in all notes.
  */
 export class TextModal extends SwitcherModal<LineMatch> {
+  /** The dialog that is open, or null */
+  private static opened: TextModal | null = null;
+
   private readonly texts: NoteTexts;
   /** The notes, for the order of the results and for the exclude input */
   private readonly notes: FileIndex;
@@ -189,11 +192,13 @@ export class TextModal extends SwitcherModal<LineMatch> {
 
   override onOpen(): void {
     super.onOpen();
+    TextModal.opened = this;
     void this.readNotes();
   }
 
   override onClose(): void {
     super.onClose();
+    TextModal.opened = null;
     this.selectionObserver.disconnect();
     this.runner.stop();
   }
@@ -339,7 +344,7 @@ export class TextModal extends SwitcherModal<LineMatch> {
     // list that got shorter keeps the selection on its last result.
     const last = listEl.querySelectorAll(".suggestion-item").length - 1;
     for (let i = 0; i < Math.min(selected, last); i++) {
-      this.moveSelection("ArrowDown");
+      this.selectNext();
     }
     listEl.scrollTop = scrollTop;
   }
@@ -704,7 +709,8 @@ export class TextModal extends SwitcherModal<LineMatch> {
    */
   private async searchAgain(within: TextSearch | null, replaced?: LineMatch): Promise<void> {
     if (!this.containerEl.isConnected) {
-      // Closed: the next dialog reads the notes as they are now
+      // Closed, as when Undo is clicked later. A dialog that was opened since has the notes as they were before the change.
+      await TextModal.opened?.searchAgain(null);
       return;
     }
     // Far enough for the selection to stay where it was, and for the result
