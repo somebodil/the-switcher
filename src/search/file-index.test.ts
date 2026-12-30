@@ -76,6 +76,16 @@ suite("FileIndex.search: which files match", () => {
     });
   }
 
+  it("finds a Greek name in capitals and in small letters, while it is typed", () => {
+    const greek = [file("Κόσμος.md"), file("ΟΔΟΣ.md")];
+    for (const query of ["ΚΌΣ", "κόσ", "ΚΌΣΜΟΣ", "κόσμος"]) {
+      assert.deepEqual(find(query, greek), ["Κόσμος.md"], query);
+    }
+    for (const query of ["οδοσ", "οδος", "ΟΔΟΣ"]) {
+      assert.deepEqual(find(query, greek), ["ΟΔΟΣ.md"], query);
+    }
+  });
+
   it("lists every file for a query without a word", () => {
     assert.equal(find("").length, vault.length);
     assert.deepEqual(find(" - "), find(""));

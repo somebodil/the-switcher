@@ -1,3 +1,5 @@
+import { lowercase } from "./fold.ts";
+
 /** A part of a text: from `start` up to, but not including, `end`. */
 export interface Range {
   start: number;
@@ -27,7 +29,7 @@ export function locate(text: string, word: string): Range | null {
   for (const char of text) {
     const next = offset + char.length;
     if (!/\s/.test(char)) {
-      const lower = char.toLowerCase();
+      const lower = lowercase(char);
       folded += lower;
       for (let i = 0; i < lower.length; i++) {
         starts.push(offset);

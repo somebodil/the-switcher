@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { fold } from "./fold.ts";
 import { locate, mergeRanges, splitSegments, toSegments } from "./highlight.ts";
 
 describe("locate", () => {
@@ -11,6 +12,11 @@ describe("locate", () => {
   it("finds a word that spans whitespace in the text", () => {
     assert.deepEqual(locate("Alpha Beta", "habe"), { start: 3, end: 8 });
     assert.deepEqual(locate("가계부 정산", "부정"), { start: 2, end: 5 });
+  });
+
+  it("finds a word with a Greek sigma, at the end of a word too", () => {
+    assert.deepEqual(locate("ΟΔΟΣ", fold("οδος")), { start: 0, end: 4 });
+    assert.deepEqual(locate("Οδός", fold("ΔΌΣ")), { start: 1, end: 4 });
   });
 
   it("returns the first place of several", () => {

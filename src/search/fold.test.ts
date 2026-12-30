@@ -9,6 +9,11 @@ describe("fold", () => {
     assert.equal(fold("가계부 정산"), "가계부정산");
   });
 
+  it("takes a Greek sigma as the same letter at the end of a word", () => {
+    assert.equal(fold("ΚΌΣ"), "κόσ");
+    assert.equal(fold("Οδός ΟΔΟΣ"), "οδόσοδοσ");
+  });
+
   it("keeps emoji and punctuation", () => {
     assert.equal(fold("📝 Memo-1"), "📝memo-1");
   });
