@@ -2,11 +2,6 @@
 type: meta
 ---
 
-## 규칙
-
-- `src/search`에 Obsidian API를 넣지 않음.
-- 정규식은 먼저 worker(`src/regex-worker.ts`)에서 시험 (`src/regex-guard.ts`, 제외 입력칸: `src/exclude-guard.ts`).
-
 ## 목록
 
 - `src/`: 플러그인 코드 (`search/`: 검색, `ui/`: 대화상자, 노트 읽기·바꾸기, 정규식 시험, `main.ts`).
